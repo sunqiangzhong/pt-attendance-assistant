@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "PT 签到助手",
+  "version": "0.3.0",
+  "description": "按 Cron 计划打开 PT 站点并执行签到。",
+  "icons": {
+    "16": "icons/logo-16.png",
+    "32": "icons/logo-32.png",
+    "48": "icons/logo-48.png",
+    "128": "icons/logo-128.png"
+  },
+  "permissions": ["alarms", "storage", "tabs"],
+  "host_permissions": [
+    "https://www.hddolby.com/*",
+    "https://hddolby.com/*",
+    "https://hhanclub.net/*",
+    "https://hdsky.me/*",
+    "https://www.hdsky.me/*",
+    "https://open.cd/*",
+    "https://www.open.cd/*",
+    "https://u2.dmhy.org/*",
+    "https://ptchdbits.co/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background/service.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.hddolby.com/*",
+        "https://hddolby.com/*",
+        "https://hhanclub.net/*",
+        "https://hdsky.me/*",
+        "https://www.hdsky.me/*",
+        "https://open.cd/*",
+        "https://www.open.cd/*",
+        "https://u2.dmhy.org/*",
+        "https://ptchdbits.co/*"
+      ],
+      "js": ["content/runner.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "PT 签到助手",
+    "default_icon": {
+      "16": "icons/logo-16.png",
+      "32": "icons/logo-32.png"
+    }
+  },
+  "options_page": "options/index.html"
+}
