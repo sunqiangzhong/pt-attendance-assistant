@@ -1,204 +1,107 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Bell, CalendarCheck, Check, CheckCircle2, ChevronLeft, ChevronRight,
-  Clock3, ExternalLink, History, Link2, Moon, Network, Plus,
-  Save, Search, Send, ShieldCheck, SlidersHorizontal
-} from 'lucide-react'
-import { getNextRun, parseCron } from '../shared/cron.js'
-import { loadConfig, saveConfig } from '../shared/config.js'
+import React, { useMemo, useRef, useState, useEffect } from 'react'
+import { CalendarClock, ExternalLink, History, Pencil, Plus, Save, Search, Send, Settings2, Trash2 } from 'lucide-react'
+import { getNextRun, parseCron, resolveCron } from '../shared/cron.js'
+import { saveConfig } from '../shared/config.js'
 import { sites } from '../sites/catalog.js'
-import { Button, Card, Field, Message, Switch } from './ui.jsx'
+import { Button, Dialog, Field, Message, Switch } from './ui.jsx'
 
-const siteColors = {
-  hhclub: '#5273f4', hddolby: '#3971dc', hdsky: '#2b8ca7',
-  opencd: '#e58b16', u2: '#7844ce', chdbits: '#d82f3c'
-}
-
-const navItems = [
-  { id: 'sites', label: '站点管理', icon: Network },
-  { id: 'history', label: '签到记录', icon: History },
-  { id: 'notify', label: '通知设置', icon: Bell }
-]
+const colors = ['#4e72ee', '#2e8ba5', '#df881d', '#744bd3', '#d63849', '#1eaa76']
 
 function fmtTime(value) {
   if (!value) return '--'
-  return new Date(value).toLocaleString('zh-CN', { hour12: false }).replaceAll('/', '/')
+  return new Date(value).toLocaleString('zh-CN', { hour12: false })
 }
 
-function parseSchedule(cron) {
-  const [minute = '0', hour = '8'] = String(cron || '').trim().split(/\s+/)
-  return { minute: minute.padStart(2, '0'), hour: hour.padStart(2, '0') }
+function nextRun(cron) {
+  try { return fmtTime(getNextRun(cron)) } catch { return 'Cron 无效' }
 }
 
-function makeCron(time) {
-  const [hour = '08', minute = '00'] = time.split(':')
-  return `${Number(minute)} ${Number(hour)} * * *`
+function getHost(url) {
+  try { return new URL(url).host } catch { return url }
 }
 
-function StatusDot({ active = true }) {
-  return <span className={`status-dot ${active ? 'is-active' : ''}`} />
+function AppHeader({ onAdd, onCron, onHistory, onMoviePilot, onSave }) {
+  return <header className="app-header"><div className="brand"><img src="../icons/logo-48.png" alt="" /><div><strong>PT 签到助手</strong><span>自动签到控制台</span></div></div><div className="header-actions"><button className="icon-btn" onClick={onCron} title="通用 Cron" aria-label="通用 Cron"><CalendarClock /></button><Button kind="outline" onClick={onMoviePilot}><Settings2 />MoviePilot</Button><button className="icon-btn" onClick={onHistory} title="签到记录" aria-label="签到记录"><History /></button><Button kind="outline" onClick={onSave}><Save />保存</Button><Button onClick={onAdd}><Plus />添加站点</Button></div></header>
 }
 
-function Sidebar({ active, collapsed, page, onPage, onToggle, query, onQuery }) {
-  const visible = useMemo(() => Object.values(sites).filter(site => site.name.toLowerCase().includes(query.toLowerCase())), [query])
-  return (
-    <aside className={`sidebar ${collapsed ? 'is-collapsed' : ''}`}>
-      <div className="brand"><img src="../icons/logo-48.png" alt="" /><strong>PT 签到助手</strong></div>
-      <nav className="main-nav">
-        {navItems.map(item => <button title={collapsed ? item.label : ''} className={page === item.id ? 'active' : ''} onClick={() => onPage(item.id)} key={item.id}><item.icon /><span>{item.label}</span></button>)}
-      </nav>
-      <div className="site-head"><span>我的站点</span><div><button aria-label="搜索站点" onClick={() => document.querySelector('.site-search')?.focus()}><Search /></button><button aria-label="筛选站点"><SlidersHorizontal /></button></div></div>
-      <input className="site-search" value={query} onChange={event => onQuery(event.target.value)} placeholder="搜索站点" />
-      <div className="site-list">
-        {visible.map(site => <button className={active === site.id ? 'active' : ''} onClick={() => { onPage('sites'); window.location.hash = site.id }} key={site.id}>
-          <span className="site-mark" style={{ background: siteColors[site.id] }}>{site.name.slice(0, 3).toUpperCase()}</span>
-          <span className="site-name">{site.name}</span><StatusDot />
-        </button>)}
-      </div>
-      <Button kind="outline" className="add-site" title={collapsed ? '添加站点' : ''}><Plus /><span>添加站点</span></Button>
-      <button className="collapse" onClick={onToggle} aria-label={collapsed ? '展开侧栏' : '收起侧栏'}>{collapsed ? <ChevronRight /> : <ChevronLeft />}</button>
-    </aside>
-  )
+function SiteTable({ config, items, results, onEdit, onRun, onToggle, onVisit }) {
+  return <div className="table-shell"><table><thead><tr><th>站点</th><th>类型</th><th>签到计划</th><th>最近执行</th><th>启用</th><th>操作</th></tr></thead><tbody>{items.map((site, idx) => {
+    const setting = site.mode === 'redirect' ? site : config.sites[site.id]
+    const cron = resolveCron(setting, config.defaultCron)
+    const result = results[site.id]
+    const name = <><span className="site-mark" style={{ background: colors[idx % colors.length] }}>{site.name.slice(0, 3).toUpperCase()}</span><span><strong>{site.name}</strong><small>{getHost(site.attendanceUrl)}</small></span></>
+    return <tr key={site.id}><td><div className={`site-cell ${site.mode === 'redirect' ? 'is-link' : ''}`} onClick={site.mode === 'redirect' ? () => onVisit(site) : undefined}>{name}{site.mode === 'redirect' ? <ExternalLink /> : null}</div></td><td><span className={`tag ${site.mode === 'redirect' ? 'custom' : ''}`}>{site.mode === 'redirect' ? '跳转型' : '内置适配器'}</span></td><td><div className="cron-cell"><strong>{setting.useDefaultCron ? '通用 Cron' : cron}</strong><small>下次：{nextRun(cron)}</small></div></td><td><div className="result-cell"><span className={`result-dot ${result?.state === 'success' ? 'ok' : result?.state || ''}`} /><span><strong>{result?.message || '暂无执行记录'}</strong><small>{fmtTime(result?.time)}</small></span></div></td><td><Switch label={`启用 ${site.name}`} checked={setting.enabled} onCheckedChange={enabled => onToggle(site, { ...setting, enabled })} /></td><td><div className="row-actions"><button title="编辑" onClick={() => onEdit(site)}><Pencil /></button><button title="立即执行" onClick={() => onRun(site)}><Send /></button></div></td></tr>
+  })}</tbody></table>{!items.length ? <div className="empty"><Search />没有匹配的站点</div> : null}</div>
 }
 
-function Header({ page, site, onSave }) {
-  const labels = { history: '签到记录', notify: '通知设置' }
-  const section = labels[page] || '站点管理'
-  return (
-    <header className="app-header">
-      <div className="header-path"><span>{section}</span>{page === 'sites' ? <><i>/</i><strong>{site.name}</strong></> : null}</div>
-      <div className="top-tools"><button aria-label="通知"><Bell /></button><button aria-label="切换主题"><Moon /></button><span className="version">v0.3.0</span><Button onClick={onSave}><Save />保存更改</Button></div>
-    </header>
-  )
+function SiteDialog({ config, site, onClose, onDelete, onSave }) {
+  const isNew = !site
+  const isRedirect = isNew || site.mode === 'redirect'
+  const source = isNew ? { name: '', homeUrl: '', attendanceUrl: '', enabled: true, useDefaultCron: true, cron: config.defaultCron, prompt: '' } : site.mode === 'redirect' ? site : { ...site, ...config.sites[site.id] }
+  const [draft, setDraft] = useState(source)
+  const [err, setErr] = useState('')
+
+  function submit(event) {
+    event.preventDefault()
+    try {
+      parseCron(draft.useDefaultCron ? config.defaultCron : draft.cron)
+      if (isRedirect) {
+        if (!draft.name.trim()) throw new Error('请输入站点名称')
+        const home = new URL(draft.homeUrl)
+        const attendance = new URL(draft.attendanceUrl)
+        if (!['http:', 'https:'].includes(home.protocol) || !['http:', 'https:'].includes(attendance.protocol)) throw new Error('只支持 HTTP 或 HTTPS 地址')
+        onSave({ ...draft, id: site?.id || `custom-${crypto.randomUUID()}`, name: draft.name.trim(), homeUrl: home.href, attendanceUrl: attendance.href, hosts: [...new Set([home.host, attendance.host])], matches: [`${attendance.origin}/*`], mode: 'redirect' })
+      } else onSave({ enabled: draft.enabled, useDefaultCron: draft.useDefaultCron, cron: draft.cron, prompt: draft.prompt || '' })
+    } catch (error) { setErr(error.message) }
+  }
+
+  return <Dialog open title={isNew ? '添加跳转型站点' : `编辑 ${site.name}`} text={isRedirect ? '跳转型站点将在计划时间直接打开签到页面。' : '配置该站点的签到计划和识图提示词。'} onOpenChange={open => { if (!open) onClose() }}><form className="modal-form" onSubmit={submit}>{isRedirect ? <><Field label="站点名称"><input required value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></Field><Field label="站点首页"><input required type="url" value={draft.homeUrl} onChange={event => setDraft({ ...draft, homeUrl: event.target.value })} /></Field><Field label="签到地址"><input required type="url" value={draft.attendanceUrl} onChange={event => setDraft({ ...draft, attendanceUrl: event.target.value })} /></Field></> : <div className="site-readonly"><strong>{site.name}</strong><span>{site.attendanceUrl}</span></div>}<div className="toggle-row"><div><strong>使用通用 Cron</strong><span>{config.defaultCron}</span></div><Switch label="使用通用 Cron" checked={draft.useDefaultCron} onCheckedChange={useDefaultCron => setDraft({ ...draft, useDefaultCron })} /></div>{!draft.useDefaultCron ? <Field label="独立 Cron 表达式"><input value={draft.cron} onChange={event => setDraft({ ...draft, cron: event.target.value })} placeholder="0 8 * * *" /><small>格式：分 时 日 月 周</small></Field> : null}{!isRedirect ? <Field label="Prompt 提示词"><textarea rows="4" value={draft.prompt || ''} onChange={event => setDraft({ ...draft, prompt: event.target.value })} placeholder="仅在该站点需要 Agent 处理时使用" /></Field> : null}<div className="toggle-row"><div><strong>启用站点</strong><span>关闭后不再执行自动签到</span></div><Switch label="启用站点" checked={draft.enabled} onCheckedChange={enabled => setDraft({ ...draft, enabled })} /></div>{err ? <div className="form-error">{err}</div> : null}<footer>{!isNew && isRedirect ? <Button className="delete-btn" kind="outline" type="button" onClick={() => onDelete(site)}><Trash2 />删除</Button> : null}<span /><Button kind="outline" type="button" onClick={onClose}>取消</Button><Button type="submit">保存站点</Button></footer></form></Dialog>
 }
 
-function SitePage({ site, config, result, history, onConfig, onRun, onToggle, onVisit, running }) {
-  const setting = config.sites[site.id]
-  const schedule = parseSchedule(setting.cron)
-  const time = `${schedule.hour}:${schedule.minute}`
-  let next = '--'
-  try { next = fmtTime(getNextRun(setting.cron)) } catch { next = 'Cron 表达式无效' }
-  const rows = history.filter(item => item.siteId === site.id).slice(0, 4)
-  const success = result?.state === 'success'
-
-  return <>
-    <header className="site-title">
-      <div><h1>{site.name} <Link2 /></h1><p>{site.homeUrl || site.attendanceUrl} <span className="run-badge"><StatusDot />运行中</span></p></div>
-      <div className="site-actions"><span>启用站点</span><Switch label="启用站点" checked={setting.enabled} onCheckedChange={onToggle} /><Button kind="outline" onClick={onVisit}>访问站点 <ExternalLink /></Button></div>
-    </header>
-    <div className="dashboard-grid">
-      <Card>
-        <h2><CalendarCheck />签到计划</h2>
-        <div className="schedule-fields">
-          <Field label="签到频率"><select value="daily" disabled><option>每天</option></select></Field>
-          <Field label="签到时间"><div className="input-icon"><Clock3 /><input type="time" value={time} onChange={event => onConfig({ ...setting, cron: makeCron(event.target.value) })} /></div></Field>
-        </div>
-        <div className="next-run"><span><CalendarCheck />下次执行时间</span><strong>{next}</strong></div>
-        <div className="info-line">ⓘ&nbsp;&nbsp;将在设定时间自动执行签到任务</div>
-        <Button className="run-btn" disabled={running} onClick={onRun}><Send />{running ? '正在启动…' : '立即签到'}</Button>
-      </Card>
-      <Card>
-        <h2><CheckCircle2 />最近签到</h2>
-        <div className={`latest ${success ? 'success' : ''}`}>
-          <span className="result-icon"><Check /></span>
-          <div><strong>{result ? result.message : '暂无签到记录'}</strong><small>{fmtTime(result?.time)}</small></div>
-          {result?.streak && <div className="metric"><small>连续天数</small><strong>{result.streak} 天</strong></div>}
-          {result?.bonus && <div className="metric"><small>获得奖励</small><strong>{result.bonus}</strong></div>}
-        </div>
-        <div className="history-table">
-          <div className="table-row head"><span>时间</span><span>状态</span><span>奖励</span></div>
-          {(rows.length ? rows : result ? [{ ...result, siteId: site.id }] : []).map((item, idx) => <div className="table-row" key={`${item.time}-${idx}`}><span>{fmtTime(item.time)}</span><span className={item.state === 'success' ? 'ok' : 'bad'}><StatusDot active={item.state === 'success'} />{item.state === 'success' ? '成功' : item.state === 'running' ? '执行中' : '失败'}</span><span>{item.bonus || '--'}</span></div>)}
-          {!rows.length && !result && <div className="empty">尚无执行记录</div>}
-        </div>
-        <button className="more">查看完整签到记录 <ChevronRight /></button>
-      </Card>
-    </div>
-    <Card className="tip"><ShieldCheck /><div><strong>温馨提示</strong><p>请确保您的账号 Cookie 有效且未过期，建议定期检查以保证签到任务正常运行。</p></div></Card>
-  </>
+function CronDialog({ cron, onClose, onSave }) {
+  const [value, setValue] = useState(cron)
+  const [err, setErr] = useState('')
+  function submit(event) { event.preventDefault(); try { parseCron(value); onSave(value.trim()) } catch (error) { setErr(error.message) } }
+  return <Dialog open title="通用 Cron" text="选择使用通用计划的站点将统一采用此表达式。" onOpenChange={open => { if (!open) onClose() }}><form className="modal-form" onSubmit={submit}><Field label="Cron 表达式"><input autoFocus value={value} onChange={event => setValue(event.target.value)} placeholder="0 8 * * *" /><small>当前下次执行：{nextRun(value)}</small></Field>{err ? <div className="form-error">{err}</div> : null}<footer><Button kind="outline" type="button" onClick={onClose}>取消</Button><Button type="submit">保存通用计划</Button></footer></form></Dialog>
 }
 
-function RecordsPage({ history }) {
-  return <div className="simple-page"><h1>签到记录</h1><Card><div className="history-table all"><div className="table-row head"><span>站点</span><span>时间</span><span>状态</span><span>结果</span></div>{history.map((item, idx) => <div className="table-row" key={`${item.time}-${idx}`}><span>{sites[item.siteId]?.name || item.siteId}</span><span>{fmtTime(item.time)}</span><span className={item.state === 'success' ? 'ok' : 'bad'}>{item.state === 'success' ? '成功' : '失败'}</span><span>{item.message}</span></div>)}</div></Card></div>
-}
-
-function NotifyPage({ config, onChange }) {
+function MoviePilotDialog({ config, onChange, onClose }) {
   const mp = config.moviePilot
-  return <div className="simple-page"><h1>通知设置</h1><Card className="form-card"><div className="setting-head"><div><h2><Bell />MoviePilot 通知</h2><p>签到完成后通过 MsgNotify 推送执行结果。</p></div><Switch label="启用通知" checked={mp.enabled} onCheckedChange={enabled => onChange({ ...mp, enabled })} /></div><Field label="MoviePilot 地址"><input value={mp.baseUrl} onChange={e => onChange({ ...mp, baseUrl: e.target.value })} placeholder="https://moviepilot.example.com" /></Field><Field label="API 令牌"><input type="password" value={mp.apiKey} onChange={e => onChange({ ...mp, apiKey: e.target.value })} /></Field><Field label="Agent 路径"><input value={mp.agentPath} onChange={e => onChange({ ...mp, agentPath: e.target.value })} /></Field><Field label="Agent Bearer Token"><input type="password" value={mp.agentToken} onChange={e => onChange({ ...mp, agentToken: e.target.value })} /></Field></Card></div>
+  return <Dialog open title="MoviePilot 设置" text="用于结果通知和 Agent 识图。" onOpenChange={open => { if (!open) onClose() }}><div className="modal-form"><div className="toggle-row"><div><strong>启用通知</strong><span>签到完成后推送执行结果</span></div><Switch label="启用通知" checked={mp.enabled} onCheckedChange={enabled => onChange({ ...mp, enabled })} /></div><Field label="MoviePilot 地址"><input value={mp.baseUrl} onChange={event => onChange({ ...mp, baseUrl: event.target.value })} /></Field><Field label="API 令牌"><input type="password" value={mp.apiKey} onChange={event => onChange({ ...mp, apiKey: event.target.value })} /></Field><Field label="Agent 路径"><input value={mp.agentPath} onChange={event => onChange({ ...mp, agentPath: event.target.value })} /></Field><Field label="Agent Bearer Token"><input type="password" value={mp.agentToken} onChange={event => onChange({ ...mp, agentToken: event.target.value })} /></Field><footer><Button onClick={onClose}>完成</Button></footer></div></Dialog>
+}
+
+function HistoryDialog({ history, onClose }) {
+  return <Dialog open title="签到记录" text={`最近 ${history.length} 条执行结果`} onOpenChange={open => { if (!open) onClose() }}><div className="record-list">{history.map((item, idx) => <div className="record" key={`${item.time}-${idx}`}><span className={`result-dot ${item.state === 'success' ? 'ok' : item.state}`} /><div><strong>{item.siteName || sites[item.siteId]?.name || item.siteId}</strong><small>{item.message}</small></div><time>{fmtTime(item.time)}</time></div>)}{!history.length ? <div className="empty"><History />暂无签到记录</div> : null}</div></Dialog>
 }
 
 export function App() {
   const [config, setConfig] = useState(null)
   const [results, setResults] = useState({})
   const [history, setHistory] = useState([])
-  const [page, setPage] = useState('sites')
-  const [siteId, setSiteId] = useState(location.hash.slice(1) || 'hhclub')
   const [query, setQuery] = useState('')
-  const [running, setRunning] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebarCollapsed') === 'true')
+  const [modal, setModal] = useState('')
+  const [editSite, setEditSite] = useState(null)
   const [msg, setMsg] = useState(null)
   const msgTimer = useRef()
 
   useEffect(() => {
-    const onHash = () => setSiteId(location.hash.slice(1) || 'hhclub')
-    addEventListener('hashchange', onHash)
     chrome.runtime.sendMessage({ type: 'GET_STATE' }).then(state => { setConfig(state.config); setResults(state.results); setHistory(state.history || []) })
-    const onStore = changes => {
-      if (changes.results) setResults(changes.results.newValue || {})
-      if (changes.history) setHistory(changes.history.newValue || [])
-    }
+    const onStore = changes => { if (changes.results) setResults(changes.results.newValue || {}); if (changes.history) setHistory(changes.history.newValue || []) }
     chrome.storage.onChanged.addListener(onStore)
-    return () => {
-      clearTimeout(msgTimer.current)
-      removeEventListener('hashchange', onHash)
-      chrome.storage.onChanged.removeListener(onStore)
-    }
+    return () => { clearTimeout(msgTimer.current); chrome.storage.onChanged.removeListener(onStore) }
   }, [])
 
-  function showMsg(next) {
-    clearTimeout(msgTimer.current)
-    setMsg(next)
-    msgTimer.current = setTimeout(() => setMsg(null), 3200)
-  }
+  function showMsg(next) { clearTimeout(msgTimer.current); setMsg(next); msgTimer.current = setTimeout(() => setMsg(null), 3200) }
+  const allSites = useMemo(() => config ? [...Object.values(sites), ...config.customSites] : [], [config])
+  const visible = useMemo(() => allSites.filter(site => `${site.name} ${site.attendanceUrl}`.toLowerCase().includes(query.toLowerCase())), [allSites, query])
 
-  function toggleSidebar() {
-    setCollapsed(value => {
-      const next = !value
-      localStorage.setItem('sidebarCollapsed', String(next))
-      return next
-    })
-  }
+  async function store(next, title, text) { setConfig(next); await saveConfig(next); showMsg({ kind: 'success', title, text }) }
+  async function save() { try { parseCron(config.defaultCron); Object.values(config.sites).forEach(item => parseCron(item.useDefaultCron ? config.defaultCron : item.cron)); config.customSites.forEach(item => parseCron(item.useDefaultCron ? config.defaultCron : item.cron)); await saveConfig(config); showMsg({ kind: 'success', title: '保存成功', text: '全部配置已更新' }) } catch (error) { showMsg({ kind: 'error', title: '保存失败', text: error.message }) } }
+  function updateSite(site, setting) { if (site.mode === 'redirect') setConfig(current => ({ ...current, customSites: current.customSites.map(item => item.id === site.id ? { ...item, ...setting } : item) })); else setConfig(current => ({ ...current, sites: { ...current.sites, [site.id]: setting } })) }
+  async function saveSite(value) { const next = editSite ? editSite.mode === 'redirect' ? { ...config, customSites: config.customSites.map(item => item.id === editSite.id ? value : item) } : { ...config, sites: { ...config.sites, [editSite.id]: value } } : { ...config, customSites: [...config.customSites, value] }; await store(next, editSite ? '站点已更新' : '站点已添加', value.name || editSite.name); setModal(''); setEditSite(null) }
+  async function deleteSite(site) { if (!confirm(`确定删除站点“${site.name}”吗？`)) return; await store({ ...config, customSites: config.customSites.filter(item => item.id !== site.id) }, '站点已删除', site.name); setModal(''); setEditSite(null) }
+  async function runSite(site) { try { const reply = await chrome.runtime.sendMessage({ type: 'RUN_SITE', siteId: site.id }); if (reply?.ok === false) throw new Error(reply.error); showMsg({ kind: 'success', title: '任务已启动', text: site.mode === 'redirect' ? '已打开签到页面' : `正在执行 ${site.name} 签到` }) } catch (error) { showMsg({ kind: 'error', title: '执行失败', text: error.message }) } }
 
-  async function save() {
-    try {
-      for (const setting of Object.values(config.sites)) parseCron(setting.cron)
-      await saveConfig(config)
-      showMsg({ kind: 'success', title: '保存成功', text: '配置已保存到当前浏览器' })
-    } catch (err) {
-      showMsg({ kind: 'error', title: '保存失败', text: err.message })
-    }
-  }
-
-  async function run() {
-    setRunning(true)
-    try {
-      const reply = await chrome.runtime.sendMessage({ type: 'RUN_SITE', siteId })
-      if (reply?.ok === false) throw new Error(reply.error)
-      showMsg({ kind: 'success', title: '任务已启动', text: `正在打开 ${sites[siteId].name} 签到页面` })
-    } catch (err) {
-      showMsg({ kind: 'error', title: '启动失败', text: err.message })
-    } finally { setRunning(false) }
-  }
-
-  if (!config) return <div className="boot"><CalendarCheck /><span>正在载入签到控制台…</span></div>
-  const site = sites[siteId] || sites.hhclub
-  return <div className={`app-shell ${collapsed ? 'is-collapsed' : ''}`}>
-    <Sidebar active={site.id} collapsed={collapsed} page={page} onPage={setPage} onToggle={toggleSidebar} query={query} onQuery={setQuery} />
-    <Header page={page} site={site} onSave={save} />
-    <Message msg={msg} onClose={() => setMsg(null)} />
-    <main className="app-main">
-      {page === 'sites' && <SitePage site={site} config={config} result={results[site.id]} history={history} running={running} onRun={run} onVisit={() => { chrome.tabs.create({ url: site.attendanceUrl }); showMsg({ kind: 'info', title: '正在打开站点', text: site.name }) }} onToggle={enabled => { const setting = { ...config.sites[site.id], enabled }; setConfig({ ...config, sites: { ...config.sites, [site.id]: setting } }); showMsg({ kind: 'info', title: enabled ? '站点已启用' : '站点已停用', text: '点击“保存更改”后生效' }) }} onConfig={setting => setConfig({ ...config, sites: { ...config.sites, [site.id]: setting } })} />}
-      {page === 'history' && <RecordsPage history={history} />}
-      {page === 'notify' && <NotifyPage config={config} onChange={moviePilot => setConfig({ ...config, moviePilot })} />}
-    </main>
-  </div>
+  if (!config) return <div className="boot"><img src="../icons/logo-128.png" alt="" /><span>正在载入签到助手…</span></div>
+  return <div className="app-shell"><Message msg={msg} onClose={() => setMsg(null)} /><AppHeader onAdd={() => { setEditSite(null); setModal('site') }} onCron={() => setModal('cron')} onHistory={() => setModal('history')} onMoviePilot={() => setModal('moviepilot')} onSave={save} /><main className="app-main"><section className="page-title"><div><h1>站点管理</h1><p>集中管理签到计划与站点执行状态。</p></div><div className="list-tools"><div className="search"><Search /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索站点或域名" /></div><span>共 {visible.length} 个站点</span></div></section><SiteTable config={config} items={visible} results={results} onEdit={site => { setEditSite(site); setModal('site') }} onRun={runSite} onToggle={updateSite} onVisit={site => chrome.tabs.create({ url: site.attendanceUrl })} /></main>{modal === 'site' ? <SiteDialog key={editSite?.id || 'new'} config={config} site={editSite} onClose={() => setModal('')} onDelete={deleteSite} onSave={saveSite} /> : null}{modal === 'cron' ? <CronDialog cron={config.defaultCron} onClose={() => setModal('')} onSave={cron => { store({ ...config, defaultCron: cron }, '通用 Cron 已更新', cron); setModal('') }} /> : null}{modal === 'moviepilot' ? <MoviePilotDialog config={config} onChange={moviePilot => setConfig({ ...config, moviePilot })} onClose={() => setModal('')} /> : null}{modal === 'history' ? <HistoryDialog history={history} onClose={() => setModal('')} /> : null}</div>
 }

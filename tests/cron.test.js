@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getMinuteKey, getNextRun, matchesCron, parseCron } from '../src/shared/cron.js'
+import { getMinuteKey, getNextRun, matchesCron, parseCron, resolveCron } from '../src/shared/cron.js'
 
 describe('Cron', () => {
   it('matches a scheduled minute', () => {
@@ -15,5 +15,10 @@ describe('Cron', () => {
 
   it('rejects invalid expressions', () => {
     expect(() => parseCron('8 10 * *')).toThrow('Cron 必须为 5 段')
+  })
+
+  it('resolves shared and independent schedules', () => {
+    expect(resolveCron({ useDefaultCron: true, cron: '0 7 * * *' }, '0 8 * * *')).toBe('0 8 * * *')
+    expect(resolveCron({ useDefaultCron: false, cron: '0 7 * * *' }, '0 8 * * *')).toBe('0 7 * * *')
   })
 })

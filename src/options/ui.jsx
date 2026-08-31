@@ -1,4 +1,5 @@
 import React from 'react'
+import * as DialogCore from '@radix-ui/react-dialog'
 import * as SwitchCore from '@radix-ui/react-switch'
 import { CheckCircle2, CircleAlert, Info, X } from 'lucide-react'
 
@@ -38,5 +39,22 @@ export function Message({ msg, onClose }) {
       <div><strong>{msg.title}</strong>{msg.text ? <span>{msg.text}</span> : null}</div>
       <button onClick={onClose} aria-label="关闭提示"><X /></button>
     </div>
+  )
+}
+
+export function Dialog({ children, open, title, text, onOpenChange }) {
+  return (
+    <DialogCore.Root open={open} onOpenChange={onOpenChange}>
+      <DialogCore.Portal>
+        <DialogCore.Overlay className="modal-layer" />
+        <DialogCore.Content className="modal">
+          <div className="modal-head">
+            <div><DialogCore.Title>{title}</DialogCore.Title>{text ? <DialogCore.Description>{text}</DialogCore.Description> : null}</div>
+            <DialogCore.Close aria-label="关闭"><X /></DialogCore.Close>
+          </div>
+          {children}
+        </DialogCore.Content>
+      </DialogCore.Portal>
+    </DialogCore.Root>
   )
 }

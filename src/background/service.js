@@ -1,4 +1,4 @@
-import { getMinuteKey, matchesCron } from '../shared/cron.js'
+import { getMinuteKey, matchesCron, resolveCron } from '../shared/cron.js'
 import { loadConfig } from '../shared/config.js'
 import { sites } from '../sites/catalog.js'
 import { watchReload } from '../shared/reload.js'
@@ -134,8 +134,18 @@ async function openSite(site, source) {
 }
 
 async function runSite(siteId, source = 'manual') {
-  const site = sites[siteId]
+  const config = await loadConfig()
+  const site = sites[siteId] || config.customSites.find(item => item.id === siteId)
   if (!site) throw new Error(`未知站点：${siteId}`)
+  if (site.mode === 'redirect') {
+    const tabs = await chrome.tabs.query({ url: site.matches })
+    if (tabs[0]?.id) await chrome.tabs.update(tabs[0].id, { url: site.attendanceUrl, active: false })
+    else await chrome.tabs.create({ url: site.attendanceUrl, active: false })
+    const result = { state: 'success', message: '已打开签到页面', siteName: site.name }
+    await saveResult(site.id, result)
+    await notifyMoviePilot(site, result.message).catch(console.error)
+    return
+  }
   await openSite(site, source)
 }
 
@@ -145,12 +155,14 @@ async function tick() {
   const config = await loadConfig()
   const runs = await getStore('runs', {})
 
-  for (const site of Object.values(sites)) {
-    const setting = config.sites[site.id]
+  const allSites = [...Object.values(sites), ...config.customSites]
+  for (const site of allSites) {
+    const setting = site.mode === 'redirect' ? site : config.sites[site.id]
     if (!setting?.enabled) continue
 
     try {
-      if (!matchesCron(setting.cron, now) || runs[site.id] === minute) continue
+      const cron = resolveCron(setting, config.defaultCron)
+      if (!matchesCron(cron, now) || runs[site.id] === minute) continue
       runs[site.id] = minute
       await setStore('runs', runs)
       await runSite(site.id, 'cron')

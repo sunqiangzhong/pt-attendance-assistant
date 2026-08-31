@@ -53,6 +53,10 @@ export function parseCron(expression) {
   }
 }
 
+export function resolveCron(setting, defaultCron) {
+  return setting.useDefaultCron ? defaultCron : setting.cron
+}
+
 export function matchesCron(expression, date) {
   const cron = parseCron(expression)
   const week = date.getDay()
