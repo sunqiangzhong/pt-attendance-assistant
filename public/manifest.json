@@ -9,11 +9,10 @@
     "48": "icons/logo-48.png",
     "128": "icons/logo-128.png"
   },
-  "permissions": ["alarms", "storage", "tabs"],
+  "permissions": ["alarms", "storage", "tabs", "scripting"],
   "host_permissions": [
     "https://www.hddolby.com/*",
     "https://hddolby.com/*",
-    "https://hhanclub.net/*",
     "https://hdsky.me/*",
     "https://www.hdsky.me/*",
     "https://open.cd/*",
@@ -31,7 +30,6 @@
       "matches": [
         "https://www.hddolby.com/*",
         "https://hddolby.com/*",
-        "https://hhanclub.net/*",
         "https://hdsky.me/*",
         "https://www.hdsky.me/*",
         "https://open.cd/*",

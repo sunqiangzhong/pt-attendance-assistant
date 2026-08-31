@@ -1,6 +1,10 @@
 import { adapters } from '../sites/index.js'
 import { watchReload } from '../shared/reload.js'
 
+function isLoginPage() {
+  return /(?:^|[\/#])login(?:[\/.?#]|$)/i.test(`${location.pathname}${location.hash}`)
+}
+
 ;(() => {
   const adapter = Object.values(adapters).find(item => item.hosts.includes(location.hostname))
   if (!adapter) return
@@ -20,6 +24,11 @@ import { watchReload } from '../shared/reload.js'
   async function run() {
     const task = await report('SITE_READY')
     if (!task || task.state !== 'pending') return
+
+    if (isLoginPage()) {
+      await report('SITE_LOGIN_REQUIRED')
+      return
+    }
 
     try {
       const step = await adapter.run(task, ctx)

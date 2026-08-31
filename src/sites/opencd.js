@@ -1,4 +1,4 @@
-import { getCaptcha, setInput, waitFor } from './common.js'
+import { detectConfiguredStatus, getCaptcha, setInput, waitFor } from './common.js'
 
 function getEntry() {
   return Array.from(document.querySelectorAll('a[onclick*="signin"]')).find(element =>
@@ -33,8 +33,8 @@ export default {
   hosts: ['open.cd', 'www.open.cd'],
 
   async run(task, ctx) {
-    const result = detectStatus()
-    if (result.checked) return { action: 'success', result }
+    const result = await detectConfiguredStatus('opencd') || detectStatus()
+    if (result.checked) return { action: 'success', result: { ...result, status: (task.steps || 0) === 0 && !result.bonus ? '已签到' : result.status } }
     if (task.stage === 'submitted') {
       if ((task.steps || 0) < 6) return { action: 'wait', step: 'submitted', delay: 1200 }
       if ((task.reloads || 0) < 1) return { action: 'reload' }

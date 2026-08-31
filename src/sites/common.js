@@ -31,3 +31,27 @@ export function setInput(input, value) {
   input.dispatchEvent(new Event('input', { bubbles: true }))
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
+
+function escapePattern(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*')
+}
+
+export async function detectConfiguredStatus(siteId) {
+  const stored = await chrome.storage.local.get('config')
+  const pattern = String(stored.config?.sites?.[siteId]?.checkinPattern || '').trim()
+  if (!pattern) return null
+
+  const parts = pattern.split('${value}')
+  const hasValue = parts.length > 1
+  const expression = parts.map(escapePattern).join('([^\\s<]{1,64})')
+  const match = (document.body?.innerText || '').match(new RegExp(expression, 'i'))
+  if (!match) return null
+
+  const bonus = hasValue ? (match[1]?.trim() || '').replace(/[）)\]】,，.。;；:：]+$/g, '') : ''
+
+  return {
+    checked: true,
+    status: hasValue ? pattern.replace('${value}', bonus) : pattern,
+    bonus
+  }
+}

@@ -1,3 +1,5 @@
+import { detectConfiguredStatus } from './common.js'
+
 const attendanceUrl = 'https://www.hddolby.com/attendance.php'
 
 function detectStatus() {
@@ -7,7 +9,7 @@ function detectStatus() {
 
   return {
     checked,
-    status: checked ? '签到成功' : '未签到',
+    status: bonusMatch ? `签到已得${bonusMatch[1]}` : checked ? '签到成功' : '未签到',
     bonus: bonusMatch?.[1] || ''
   }
 }
@@ -16,9 +18,9 @@ export default {
   id: 'hddolby',
   hosts: ['www.hddolby.com', 'hddolby.com'],
 
-  run(task) {
-    const result = detectStatus()
-    if (result.checked) return { action: 'success', result }
+  async run(task) {
+    const result = await detectConfiguredStatus('hddolby') || detectStatus()
+    if (result.checked) return { action: 'success', result: { ...result, status: (task.steps || 0) === 0 && !result.bonus ? '已签到' : result.status } }
 
     if (location.pathname.toLowerCase() !== '/attendance.php') {
       return { action: 'navigate', url: attendanceUrl }

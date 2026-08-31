@@ -1,12 +1,4 @@
 export const sites = {
-  hhclub: {
-    id: 'hhclub',
-    name: 'HHCLUB',
-    hosts: ['hhanclub.net'],
-    matches: ['https://hhanclub.net/*'],
-    attendanceUrl: 'https://hhanclub.net/attendance.php',
-    needsAgent: false
-  },
   hddolby: {
     id: 'hddolby',
     name: 'HDDolby',

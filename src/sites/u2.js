@@ -1,4 +1,4 @@
-import { cleanAgent } from './common.js'
+import { cleanAgent, detectConfiguredStatus } from './common.js'
 
 function detectStatus() {
   const link = document.querySelector('#info_block a[href*="showup.php"]')
@@ -13,8 +13,8 @@ export default {
   hosts: ['u2.dmhy.org'],
 
   async run(task, ctx) {
-    const result = detectStatus()
-    if (result.checked) return { action: 'success', result }
+    const result = await detectConfiguredStatus('u2') || detectStatus()
+    if (result.checked) return { action: 'success', result: { ...result, status: (task.steps || 0) === 0 && !result.bonus ? '已签到' : result.status } }
     if (task.stage === 'submitted') {
       if ((task.steps || 0) < 6) return { action: 'wait', step: 'submitted', delay: 1200 }
       return { action: 'failure', error: '等待 U2 签到成功状态超时' }

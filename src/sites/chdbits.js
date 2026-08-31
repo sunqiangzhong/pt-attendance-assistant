@@ -1,4 +1,4 @@
-import { cleanAgent } from './common.js'
+import { cleanAgent, detectConfiguredStatus } from './common.js'
 
 function getForm() {
   return document.querySelector('form[action$="/bakatest.php"], form[action="bakatest.php"]')
@@ -29,8 +29,8 @@ export default {
   hosts: ['ptchdbits.co'],
 
   async run(task, ctx) {
-    const result = detectStatus()
-    if (result.checked) return { action: 'success', result }
+    const result = await detectConfiguredStatus('chdbits') || detectStatus()
+    if (result.checked) return { action: 'success', result: { ...result, status: (task.steps || 0) === 0 && !result.bonus ? '已签到' : result.status } }
     if (task.stage === 'submitted') {
       if ((task.steps || 0) < 5) return { action: 'wait', step: 'submitted', delay: 1200 }
       return { action: 'failure', error: '等待 CHDBits 签到成功状态超时' }
