@@ -74,6 +74,14 @@ async function askAgent(siteId, imageUrl, prompt) {
   return parseAgent(raw)
 }
 
+let agentQueue = Promise.resolve()
+
+function enqueueAgent(request) {
+  const current = agentQueue.then(request)
+  agentQueue = current.catch(() => {})
+  return current
+}
+
 async function getStore(key, fallback) {
   const data = await chrome.storage.local.get(key)
   return data[key] ?? fallback
@@ -387,8 +395,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'ASK_AGENT') {
       const config = await loadConfig()
       const site = resolveSite(config, message.siteId)
-      await appendLog(site, '正在调用 MoviePilot Agent 识别验证码')
-      const text = await askAgent(message.siteId, message.imageUrl, message.prompt)
+      await appendLog(site, 'MoviePilot Agent 请求已进入识别队列')
+      const text = await enqueueAgent(async () => {
+        await appendLog(site, '正在调用 MoviePilot Agent 识别验证码')
+        return askAgent(message.siteId, message.imageUrl, message.prompt)
+      })
       await appendLog(site, '验证码识别完成', 'success')
       sendResponse({ ok: true, text })
       return

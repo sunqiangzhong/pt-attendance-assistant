@@ -1,4 +1,4 @@
-import { cleanAgent, detectConfiguredStatus } from './common.js'
+import { cleanAgent, detectConfiguredStatus, setInput } from './common.js'
 
 function detectStatus() {
   const link = document.querySelector('#info_block a[href*="showup.php"]')
@@ -25,6 +25,9 @@ export default {
 
     const options = Array.from(document.querySelectorAll('#showup input[type="submit"][name^="captcha_"]'))
     if (!options.length) return { action: 'failure', error: '未找到 U2 验证码候选项' }
+    const input = document.querySelector('#showup input[type="text"]:not([readonly]):not([disabled]), #showup input:not([type]):not([readonly]):not([disabled])')
+    if (!input) return { action: 'failure', error: '未找到 U2 签到输入框' }
+    setInput(input, '111111')
     const prompt = [
       '识别图片中圆点所在位置对应的动画作品。',
       '只能从以下候选项中选择一个，并且只返回完整原文：',
